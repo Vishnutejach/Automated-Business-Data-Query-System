@@ -3,11 +3,15 @@
 # SQL + Sampling + RAG + Decision Intelligence
 # ============================================
 
-import sqlite3
 import pandas as pd
 import streamlit as st
 import io
+import json
+import os
 import time
+import urllib.error
+import urllib.request
+from sqlalchemy import create_engine
 
 # LLM
 from langchain_groq import ChatGroq
@@ -30,6 +34,14 @@ st.title("📊 AI Decision Support Assistant (AI + Analytics)")
 st.sidebar.title("⚙️ Settings")
 sample_size = st.sidebar.slider("Sample Size", 20, 200, 50)
 
+DATABASE_URL = os.getenv("BUSINESS_QUERY_DATABASE_URL", "sqlite:///data.db")
+DATA_TABLE_NAME = os.getenv("BUSINESS_QUERY_TABLE", "data")
+ROUTER_API_URL = os.getenv("ROUTER_API_URL")
+
+st.sidebar.caption(
+    "Database: cloud SQL" if DATABASE_URL != "sqlite:///data.db" else "Database: local SQLite"
+)
+
 # ============================================
 # API KEY
 # ============================================
@@ -46,6 +58,29 @@ llm = ChatGroq(
     groq_api_key=api_key,
     model_name="llama-3.1-8b-instant"
 )
+
+
+def call_serverless_router(question):
+    """Call an optional AWS Lambda/Azure Function router before local routing."""
+    if not ROUTER_API_URL:
+        return None
+
+    payload = json.dumps({"question": question}).encode("utf-8")
+    request = urllib.request.Request(
+        ROUTER_API_URL,
+        data=payload,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+
+    try:
+        with urllib.request.urlopen(request, timeout=8) as response:
+            body = json.loads(response.read().decode("utf-8"))
+    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError):
+        return None
+
+    route = str(body.get("route", "")).strip().upper()
+    return route if route in ["SQL", "INSIGHT", "RAG"] else None
 
 @st.cache_data
 def generate_suggestions_list(columns):
@@ -107,10 +142,11 @@ for q in suggestions:
 # ============================================
 # SQL SETUP
 # ============================================
-conn = sqlite3.connect("data.db")
-df.to_sql("data", conn, if_exists="replace", index=False)
+engine = create_engine(DATABASE_URL, pool_pre_ping=True)
+with engine.begin() as conn:
+    df.to_sql(DATA_TABLE_NAME, conn, if_exists="replace", index=False)
 
-db = SQLDatabase.from_uri("sqlite:///data.db")
+db = SQLDatabase(engine, include_tables=[DATA_TABLE_NAME])
 schema = db.get_table_info()
 
 sql_prompt = ChatPromptTemplate.from_template("""
@@ -225,6 +261,10 @@ Question:
 router_chain = router_prompt | llm | StrOutputParser()
 
 def route_query(question):
+    cloud_decision = call_serverless_router(question)
+    if cloud_decision:
+        return cloud_decision
+
     try:
         decision = router_chain.invoke({"question": question}).strip().upper()
         return decision if decision in ["SQL", "INSIGHT", "RAG"] else "INSIGHT"

@@ -1,5 +1,7 @@
 pandas
 streamlit
+SQLAlchemy
+psycopg[binary]
 langchain-groq
 langchain-core
 langchain-community

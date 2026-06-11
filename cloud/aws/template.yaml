@@ -1,0 +1,62 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: Serverless routing and scheduled agent runs for the Automated Business Data Query System.
+
+Parameters:
+  AgentWebhookUrl:
+    Type: String
+    Default: ""
+    Description: Optional HTTP endpoint to call when the scheduled agent run fires.
+  AgentScheduleExpression:
+    Type: String
+    Default: rate(1 day)
+    Description: EventBridge schedule expression for automated agent runs.
+  AgentPayloadJson:
+    Type: String
+    Default: "{}"
+    Description: JSON payload sent to the scheduled agent webhook.
+
+Globals:
+  Function:
+    Runtime: python3.11
+    Timeout: 30
+    MemorySize: 256
+    Architectures:
+      - x86_64
+
+Resources:
+  RouterFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: lambda_router.lambda_handler
+      Events:
+        RouterApi:
+          Type: HttpApi
+          Properties:
+            Path: /route
+            Method: POST
+
+  ScheduledAgentFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: scheduled_agent.lambda_handler
+      Environment:
+        Variables:
+          AGENT_WEBHOOK_URL: !Ref AgentWebhookUrl
+          AGENT_PAYLOAD_JSON: !Ref AgentPayloadJson
+      Events:
+        AgentSchedule:
+          Type: Schedule
+          Properties:
+            Schedule: !Ref AgentScheduleExpression
+            Enabled: true
+
+Outputs:
+  RouterApiUrl:
+    Description: Set ROUTER_API_URL to this endpoint plus /route.
+    Value: !Sub "https://${ServerlessHttpApi}.execute-api.${AWS::Region}.amazonaws.com/route"
+  ScheduledAgentFunctionName:
+    Description: Lambda invoked by EventBridge on the configured schedule.
+    Value: !Ref ScheduledAgentFunction

@@ -17,10 +17,31 @@ After generating an answer, the app produces a short decision-oriented summary w
 - risk
 - action
 
+## Cloud Upgrade
+
+The app now supports a cloud-ready deployment path:
+
+- SQL storage can be moved from local SQLite to AWS RDS PostgreSQL or Azure SQL Database with `BUSINESS_QUERY_DATABASE_URL`.
+- Query routing can be delegated to an AWS Lambda endpoint with `ROUTER_API_URL`, while keeping the existing LLM router as a fallback.
+- Automated agent runs can be scheduled with AWS EventBridge or Azure Logic Apps.
+
+Cloud artifacts are included under `cloud/`:
+
+- `cloud/aws/rds-postgres.yaml`: starter RDS PostgreSQL stack.
+- `cloud/aws/template.yaml`: AWS SAM stack for Lambda routing and EventBridge scheduling.
+- `cloud/aws/lambda_router.py`: serverless query router.
+- `cloud/aws/scheduled_agent.py`: scheduled agent dispatcher.
+- `cloud/azure/sql-database.bicep`: starter Azure SQL Database deployment.
+- `cloud/azure/logic-app-workflow.json`: Logic Apps recurrence workflow definition.
+
+See `docs/cloud-deployment.md` for deployment commands and environment variables.
+
 ## Repository Contents
 
 - `ai_decision_assistant.py`: Streamlit application for interactive analysis.
 - `FinanceChatbot.ipynb`: notebook used for experimentation and agent-related exploration.
+- `cloud/`: AWS and Azure deployment artifacts for cloud SQL, routing, and scheduling.
+- `docs/cloud-deployment.md`: cloud setup guide.
 - `creditcard.csv`: original CSV dataset used during development. Kept locally and excluded from Git because of file size.
 - `data.db`: local SQLite database artifact. Kept locally and excluded from Git because it is generated/portable state.
 - `requirements.txt`: Python dependency starter list for the Streamlit app.
@@ -55,6 +76,16 @@ pip install -r requirements.txt
 streamlit run ai_decision_assistant.py
 ```
 
+### 4. Optional cloud mode
+
+```powershell
+$env:BUSINESS_QUERY_DATABASE_URL="postgresql+psycopg://app_user:<password>@<rds-endpoint>:5432/businessquery"
+$env:ROUTER_API_URL="https://<api-id>.execute-api.<region>.amazonaws.com/route"
+streamlit run ai_decision_assistant.py
+```
+
+Leave these variables unset to keep using local SQLite and the in-app router.
+
 ## Data Notes
 
 - `creditcard.csv` is a large source dataset and is not committed by default.
@@ -78,4 +109,3 @@ streamlit run ai_decision_assistant.py
 ## Git Workflow
 
 This repository is initialized for Git, with large local artifacts ignored by default so the codebase stays lightweight and shareable.
-"# Automated-Business-Data-Query-System" 

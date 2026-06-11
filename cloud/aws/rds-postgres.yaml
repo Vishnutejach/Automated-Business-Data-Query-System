@@ -1,0 +1,62 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: PostgreSQL RDS target for the Automated Business Data Query System.
+
+Parameters:
+  DBInstanceIdentifier:
+    Type: String
+    Default: business-query-db
+  DBName:
+    Type: String
+    Default: businessquery
+  DBUsername:
+    Type: String
+    Default: app_user
+  DBPassword:
+    Type: String
+    NoEcho: true
+    MinLength: 12
+    Description: Master password for the RDS instance.
+  DBInstanceClass:
+    Type: String
+    Default: db.t4g.micro
+  AllowedCidr:
+    Type: String
+    Default: 0.0.0.0/0
+    Description: CIDR allowed to connect to PostgreSQL. Restrict this for production.
+
+Resources:
+  DatabaseSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Allow PostgreSQL access for the business query app
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 5432
+          ToPort: 5432
+          CidrIp: !Ref AllowedCidr
+
+  BusinessQueryDatabase:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      DBInstanceIdentifier: !Ref DBInstanceIdentifier
+      DBName: !Ref DBName
+      Engine: postgres
+      EngineVersion: "16.3"
+      DBInstanceClass: !Ref DBInstanceClass
+      AllocatedStorage: 20
+      StorageType: gp3
+      MasterUsername: !Ref DBUsername
+      MasterUserPassword: !Ref DBPassword
+      PubliclyAccessible: true
+      BackupRetentionPeriod: 7
+      DeletionProtection: false
+      VPCSecurityGroups:
+        - !GetAtt DatabaseSecurityGroup.GroupId
+
+Outputs:
+  DatabaseEndpoint:
+    Description: RDS PostgreSQL endpoint.
+    Value: !GetAtt BusinessQueryDatabase.Endpoint.Address
+  SqlAlchemyUrlPattern:
+    Description: Use this pattern for BUSINESS_QUERY_DATABASE_URL.
+    Value: !Sub "postgresql+psycopg://${DBUsername}:<password>@${BusinessQueryDatabase.Endpoint.Address}:5432/${DBName}"

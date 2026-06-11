@@ -1,0 +1,43 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2016-06-01/Microsoft.Logic.json",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "agentWebhookUrl": {
+      "type": "String"
+    },
+    "frequency": {
+      "type": "String",
+      "defaultValue": "Day"
+    },
+    "interval": {
+      "type": "Int",
+      "defaultValue": 1
+    }
+  },
+  "triggers": {
+    "daily_agent_run": {
+      "type": "Recurrence",
+      "recurrence": {
+        "frequency": "@parameters('frequency')",
+        "interval": "@parameters('interval')"
+      }
+    }
+  },
+  "actions": {
+    "dispatch_agent_run": {
+      "type": "Http",
+      "inputs": {
+        "method": "POST",
+        "uri": "@parameters('agentWebhookUrl')",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "source": "azure-logic-apps",
+          "job": "scheduled-agent-run"
+        }
+      }
+    }
+  },
+  "outputs": {}
+}
